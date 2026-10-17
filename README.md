@@ -100,6 +100,23 @@ Converts comic and text EPUBs into PDFs. Chooses the conversion mode automatical
 - **Dependencies**: `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9`, included in `requirements.txt`. Install with `pip install -r requirements.txt`.
 - **Format references**: [EPUB reading order](https://www.w3.org/TR/epub-33/) and [PyMuPDF document conversion](https://pymupdf.readthedocs.io/en/latest/document.html).
 
+### 8. `convert_pdf_to_pdf.py`
+Reformats an existing comic PDF using the same spread detection and portrait layout as the CBZ and EPUB comic converters.
+- **Usage**:
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf"` (creates `comic-converted.pdf` beside the source)
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf" -o "reading copy.pdf"`
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf" --spreads "2-3,12-13"`
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf" --no-auto-spreads`
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf" --spread-threshold 0.05`
+  - `python converters/convert_pdf_to_pdf.py "comic.pdf" --reading-direction rtl`
+  - Add `--overwrite` to replace an existing output PDF; the source PDF cannot be replaced.
+- **Layout**: Uses PDF page order, including covers and blank pages. Pair numbers are 1-based PDF positions, not printed page labels. Each full visible page retains its existing crop and orientation, scaled proportionally and centered on portrait paper. Landscape pages use their original paper dimensions swapped; square pages remain square. Joined halves share a common displayed height on the first source page's portrait paper size. No new cropping or splitting is applied.
+- **Quality**: Small previews are rendered only for automatic edge matching. The output reuses PDF text, vectors, and original images without rasterizing pages or recompressing images. Searchable text stays searchable. Basic metadata and internal page bookmarks are copied, with bookmarks mapped to joined pages.
+- **Detection**: Uses the same visual heuristic and overrides as CBZ/EPUB, with left-to-right pairing by default. Existing gutters and margins can prevent detection; review the reported pairs or specify them explicitly. `--reading-direction rtl` reverses placement within pairs and checks the corresponding edges without reversing the book's page order.
+- **Reading-copy scope**: Visible annotation appearances become static page artwork. Interactive forms and password-locked PDFs are rejected. Links, attachments, page labels, layers, signatures, and other interactive/document-level features are not preserved. This is a comic layout converter, not a general PDF archival copier.
+- **Safety**: Conversion failures leave an existing output intact. The output directory must already exist. The input file is never modified.
+- **Dependencies**: Uses the existing `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9` requirements. PDF page reuse follows [PyMuPDF's page placement API](https://pymupdf.readthedocs.io/en/latest/page.html#Page.show_pdf_page).
+
 ## Article Extractor
 
 `articles/extract_articles.py` downloads web pages, isolates the readable article body,

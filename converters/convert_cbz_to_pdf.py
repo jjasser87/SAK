@@ -60,21 +60,30 @@ def detect_spreads(archive, images, threshold=0.08, progress=None, right_to_left
     edges must vary, most rows must agree, and alignment must beat a shifted
     comparison. Ambiguous overlapping candidates are left separate.
     """
+    def profiles():
+        for index, entry in enumerate(images):
+            try:
+                with archive.open(entry) as stream, Image.open(stream) as source:
+                    with ImageOps.exif_transpose(source) as image:
+                        current = (None if image.width >= image.height else
+                                   (image.width / image.height, edge_profile(image),
+                                    edge_profile(image, right=True)))
+            except Exception as exc:
+                raise ValueError(f"Could not inspect {entry.filename}: {exc}") from exc
+            yield current
+            if progress and (index + 1) % 50 == 0:
+                progress(f"Inspected {index + 1}/{len(images)} images for spreads.")
+
+    return detect_profile_spreads(profiles(), threshold, right_to_left)
+
+
+def detect_profile_spreads(profiles, threshold=0.08, right_to_left=False):
+    """Match ordered (aspect, left edge, right edge) profiles; None breaks a pair."""
     if not 0 < threshold <= 1:
         raise ValueError("Spread threshold must be greater than 0 and at most 1.")
     candidates = {}
     previous = None
-    for index, entry in enumerate(images):
-        try:
-            with archive.open(entry) as stream, Image.open(stream) as source:
-                with ImageOps.exif_transpose(source) as image:
-                    if image.width >= image.height:
-                        current = None
-                    else:
-                        current = (image.width / image.height,
-                                   edge_profile(image), edge_profile(image, right=True))
-        except Exception as exc:
-            raise ValueError(f"Could not inspect {entry.filename}: {exc}") from exc
+    for index, current in enumerate(profiles):
         if previous is not None and current is not None:
             aspect = current[0]
             old_aspect = previous[0]
@@ -92,8 +101,6 @@ def detect_spreads(archive, images, threshold=0.08, progress=None, right_to_left
                         and error < shifted * 0.65):
                     candidates[index] = error  # index is the previous image's 1-based position
         previous = current
-        if progress and (index + 1) % 50 == 0:
-            progress(f"Inspected {index + 1}/{len(images)} images for spreads.")
     # A candidate must clearly beat either overlapping neighbor. Otherwise avoid
     # guessing which two of three similar pages are a spread.
     return {start for start, error in candidates.items()
