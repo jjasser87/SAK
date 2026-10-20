@@ -9,7 +9,7 @@ import zipfile
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
 
-from converters.convert_cbz_to_pdf import convert_cbz_to_pdf
+from converters.convert_cbz_to_pdf import check_cbz_spreads, convert_cbz_to_pdf
 
 
 class ConvertCbzTests(unittest.TestCase):
@@ -177,6 +177,34 @@ class ConvertCbzTests(unittest.TestCase):
             result = subprocess.run(command + extra, capture_output=True, text=True)
             self.assertEqual(result.returncode, expected, result.stderr)
         self.assertEqual(len(PdfReader(output).pages), 1)
+
+    def test_check_spreads_without_conversion(self):
+        with Image.new("RGB", (240, 180)) as scene:
+            draw = ImageDraw.Draw(scene)
+            for y in range(180):
+                draw.line((0, y, 239, y), fill=(y, 255 - y, (y * 2) % 256))
+            draw.polygon([(40, 10), (210, 150), (190, 170), (20, 30)], fill="navy")
+            halves = []
+            for x in (0, 120):
+                with scene.crop((x, 0, x + 120, 180)) as half:
+                    data = io.BytesIO()
+                    half.save(data, format="PNG")
+                    halves.append(data.getvalue())
+        with zipfile.ZipFile(self.source, "w") as archive:
+            archive.writestr("page1.png", halves[0])
+            archive.writestr("page2.png", halves[1])
+        before = set(self.folder.iterdir())
+        self.assertEqual(check_cbz_spreads(self.source), {1})
+        self.assertEqual(set(self.folder.iterdir()), before)
+        script = Path(__file__).resolve().parents[1] / "converters/convert_cbz_to_pdf.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(self.source), "--check-spreads"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Detected spreads: 1-2", result.stdout)
+        self.assertIn("Found 1 spread(s).", result.stdout)
+        self.assertEqual(set(self.folder.iterdir()), before)
 
 
 if __name__ == "__main__":

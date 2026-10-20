@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 import pymupdf
 
-from converters.convert_pdf_to_pdf import convert_pdf_to_pdf
+from converters.convert_pdf_to_pdf import check_pdf_spreads, convert_pdf_to_pdf
 
 
 class PdfComicTests(unittest.TestCase):
@@ -198,6 +198,36 @@ class PdfComicTests(unittest.TestCase):
             self.assertEqual(result.returncode, expected, result.stderr)
         with pymupdf.open(output) as book:
             self.assertEqual(len(book), 1)
+
+    def test_check_spreads_without_conversion(self):
+        with Image.new("RGB", (240, 180)) as scene:
+            draw = ImageDraw.Draw(scene)
+            for y in range(180):
+                draw.line((0, y, 239, y), fill=(y, 255 - y, (2 * y) % 256))
+            draw.polygon([(40, 10), (210, 150), (190, 170), (20, 30)], fill="navy")
+            halves = []
+            for x in (0, 120):
+                with scene.crop((x, 0, x + 120, 180)) as half:
+                    data = io.BytesIO()
+                    half.save(data, format="JPEG", quality=95)
+                    halves.append(data.getvalue())
+        with pymupdf.open() as source:
+            for data in halves:
+                page = source.new_page(width=120, height=180)
+                page.insert_image(page.rect, stream=data)
+            source.save(self.source)
+        before = set(self.folder.iterdir())
+        self.assertEqual(check_pdf_spreads(self.source), {1})
+        self.assertEqual(set(self.folder.iterdir()), before)
+        script = Path(__file__).resolve().parents[1] / "converters/convert_pdf_to_pdf.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(self.source), "--check-spreads"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Detected spreads: 1-2", result.stdout)
+        self.assertIn("Found 1 spread(s).", result.stdout)
+        self.assertEqual(set(self.folder.iterdir()), before)
 
 
 if __name__ == "__main__":

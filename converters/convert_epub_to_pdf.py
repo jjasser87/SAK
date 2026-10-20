@@ -11,9 +11,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 if __package__:
-    from .convert_cbz_to_pdf import write_image_pdf
+    from .convert_cbz_to_pdf import detect_spreads, format_spread_pairs, write_image_pdf
 else:
-    from convert_cbz_to_pdf import write_image_pdf
+    from convert_cbz_to_pdf import detect_spreads, format_spread_pairs, write_image_pdf
 
 
 PAGE_SIZES = {"A4": (595.276, 841.890), "LETTER": (612, 792)}
@@ -185,13 +185,40 @@ def render_text_epub(source, output, overwrite, page_size, font_size):
     return output, count
 
 
+def resolve_epub_source(source, mode="auto", reading_direction="auto"):
+    """Validate an EPUB path and conversion options; return the resolved path."""
+    source = Path(source).expanduser().resolve()
+    if not source.is_file() or source.suffix.lower() != ".epub":
+        raise ValueError(f"Not an EPUB file: {source}")
+    if mode not in {"auto", "comic", "text"} or reading_direction not in {"auto", "ltr", "rtl"}:
+        raise ValueError("Invalid conversion mode or reading direction.")
+    return source
+
+
+def check_epub_spreads(source, spread_threshold=0.08, progress=None, mode="auto",
+                       reading_direction="auto"):
+    """Detect spreads in a comic EPUB without writing a PDF; return 1-based starts."""
+    source = resolve_epub_source(source, mode, reading_direction)
+    with zipfile.ZipFile(source) as archive:
+        _, rtl, images = inspect_epub(archive)
+        if mode == "text":
+            raise ValueError("Spread checking applies only to image-only comic EPUBs, not --mode text.")
+        if images is None:
+            raise ValueError("Spread checking applies only to image-only comic EPUBs.")
+        if progress:
+            progress(f"Comic mode: {len(images)} images in EPUB reading order.")
+        right_to_left = rtl if reading_direction == "auto" else reading_direction == "rtl"
+        starts = detect_spreads(archive, images, spread_threshold, progress, right_to_left)
+    if progress:
+        progress(f"Detected spreads: {format_spread_pairs(starts)}")
+    return starts
+
+
 def convert_epub_to_pdf(source, output=None, overwrite=False, spreads=None,
                         spread_threshold=0.08, progress=None, mode="auto",
                         page_size="A4", font_size=11, reading_direction="auto"):
     """Convert an EPUB; return (output path, PDF page count)."""
-    source = Path(source).expanduser().resolve()
-    if not source.is_file() or source.suffix.lower() != ".epub":
-        raise ValueError(f"Not an EPUB file: {source}")
+    source = resolve_epub_source(source, mode, reading_direction)
     output = Path(output).expanduser().absolute() if output else source.with_suffix(".pdf")
     if output.suffix.lower() != ".pdf":
         raise ValueError("The output filename must end in .pdf.")
@@ -199,8 +226,6 @@ def convert_epub_to_pdf(source, output=None, overwrite=False, spreads=None,
         raise ValueError("The output must not replace the source EPUB.")
     if output.exists() and not overwrite:
         raise FileExistsError(f"Output already exists: {output}. Use --overwrite to replace it.")
-    if mode not in {"auto", "comic", "text"} or reading_direction not in {"auto", "ltr", "rtl"}:
-        raise ValueError("Invalid conversion mode or reading direction.")
     if page_size not in PAGE_SIZES or not math.isfinite(font_size) or not 6 <= font_size <= 48:
         raise ValueError("Use page size A4 or LETTER and a font size from 6 to 48 points.")
     with zipfile.ZipFile(source) as archive:
@@ -229,6 +254,8 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--spreads", help="Override detection with pairs such as 2-3,12-13 in EPUB image reading order.")
     selection.add_argument("--no-auto-spreads", dest="spreads", action="store_const", const="")
+    selection.add_argument("--check-spreads", action="store_true",
+                           help="Report detected spreads and exit without writing a PDF.")
     parser.add_argument("--spread-threshold", type=float, default=0.08)
     parser.add_argument("--reading-direction", choices=("auto", "ltr", "rtl"), default="auto",
                         help="Comic pair direction; auto follows EPUB metadata.")
@@ -237,6 +264,13 @@ def main():
     parser.add_argument("--font-size", type=float, default=11, help="Base text size in points, 6-48.")
     args = parser.parse_args()
     try:
+        if args.check_spreads:
+            starts = check_epub_spreads(
+                args.source, args.spread_threshold,
+                lambda message: print(message, flush=True), args.mode, args.reading_direction,
+            )
+            print(f"Found {len(starts)} spread(s).")
+            return
         output, count = convert_epub_to_pdf(
             args.source, args.output, args.overwrite, args.spreads, args.spread_threshold,
             lambda message: print(message, flush=True), args.mode, args.page_size,

@@ -9,9 +9,11 @@ from PIL import Image
 import pymupdf
 
 if __package__:
-    from .convert_cbz_to_pdf import detect_profile_spreads, edge_profile, spread_starts
+    from .convert_cbz_to_pdf import (detect_profile_spreads, edge_profile,
+                                     format_spread_pairs, spread_starts)
 else:
-    from convert_cbz_to_pdf import detect_profile_spreads, edge_profile, spread_starts
+    from convert_cbz_to_pdf import (detect_profile_spreads, edge_profile,
+                                    format_spread_pairs, spread_starts)
 
 
 def page_profiles(book, progress=None):
@@ -30,6 +32,42 @@ def page_profiles(book, progress=None):
             progress(f"Inspected {index + 1}/{len(book)} PDF pages for spreads.")
 
 
+def open_comic_pdf(source, reading_direction="ltr"):
+    """Validate a comic PDF and return (resolved path, opened document)."""
+    source = Path(source).expanduser().resolve()
+    if not source.is_file() or source.suffix.lower() != ".pdf":
+        raise ValueError(f"Not a PDF file: {source}")
+    if reading_direction not in {"ltr", "rtl"}:
+        raise ValueError("Reading direction must be ltr or rtl.")
+    book = pymupdf.open(str(source))
+    try:
+        if not book.is_pdf:
+            raise ValueError("The source must contain a PDF document.")
+        if book.needs_pass:
+            raise ValueError("Password-protected PDFs are not supported. Supply an unlocked copy.")
+        if not len(book):
+            raise ValueError("The PDF has no pages.")
+        if book.is_form_pdf:
+            raise ValueError("Interactive PDF forms are not supported by the comic converter.")
+        return source, book
+    except Exception:
+        book.close()
+        raise
+
+
+def check_pdf_spreads(source, spread_threshold=0.08, progress=None, reading_direction="ltr"):
+    """Detect spreads in a comic PDF without writing output; return 1-based starts."""
+    source, book = open_comic_pdf(source, reading_direction)
+    try:
+        starts = detect_profile_spreads(page_profiles(book, progress), spread_threshold,
+                                        reading_direction == "rtl")
+    finally:
+        book.close()
+    if progress:
+        progress(f"Detected spreads: {format_spread_pairs(starts)}")
+    return starts
+
+
 def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
                        spread_threshold=0.08, progress=None, reading_direction="ltr"):
     """Return (output path, page count) for a comic reading copy.
@@ -41,29 +79,17 @@ def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
     Annotation appearances are baked into the reading copy; interactive forms
     are rejected. Links and other document-level interactive features are omitted.
     """
-    source = Path(source).expanduser().resolve()
-    if not source.is_file() or source.suffix.lower() != ".pdf":
-        raise ValueError(f"Not a PDF file: {source}")
-    output = (Path(output).expanduser().absolute() if output else
-              source.with_name(f"{source.stem}-converted.pdf"))
-    if output.suffix.lower() != ".pdf":
-        raise ValueError("The output filename must end in .pdf.")
-    if output.resolve() == source or (output.exists() and os.path.samefile(source, output)):
-        raise ValueError("The output must not replace the source PDF.")
-    if output.exists() and not overwrite:
-        raise FileExistsError(f"Output already exists: {output}. Use --overwrite to replace it.")
-    if reading_direction not in {"ltr", "rtl"}:
-        raise ValueError("Reading direction must be ltr or rtl.")
+    source, book = open_comic_pdf(source, reading_direction)
+    try:
+        output = (Path(output).expanduser().absolute() if output else
+                  source.with_name(f"{source.stem}-converted.pdf"))
+        if output.suffix.lower() != ".pdf":
+            raise ValueError("The output filename must end in .pdf.")
+        if output.resolve() == source or (output.exists() and os.path.samefile(source, output)):
+            raise ValueError("The output must not replace the source PDF.")
+        if output.exists() and not overwrite:
+            raise FileExistsError(f"Output already exists: {output}. Use --overwrite to replace it.")
 
-    with pymupdf.open(str(source)) as book:
-        if not book.is_pdf:
-            raise ValueError("The source must contain a PDF document.")
-        if book.needs_pass:
-            raise ValueError("Password-protected PDFs are not supported. Supply an unlocked copy.")
-        if not len(book):
-            raise ValueError("The PDF has no pages.")
-        if book.is_form_pdf:
-            raise ValueError("Interactive PDF forms are not supported by the comic converter.")
         # Work only on the in-memory document. Preserve visible annotation art
         # because show_pdf_page does not copy annotations itself.
         book.bake(annots=True, widgets=False)
@@ -71,8 +97,8 @@ def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
                                          reading_direction == "rtl")
                   if spreads is None else spread_starts(spreads, len(book)))
         if progress:
-            pairs = ",".join(f"{start}-{start + 1}" for start in sorted(starts)) or "none"
-            progress(f"{'Detected' if spreads is None else 'Selected'} spreads: {pairs}")
+            progress(f"{'Detected' if spreads is None else 'Selected'} spreads: "
+                     f"{format_spread_pairs(starts)}")
         with tempfile.NamedTemporaryFile(
             dir=output.parent, prefix=f".{output.stem}-", suffix=".pdf", delete=False
         ) as temporary:
@@ -134,6 +160,8 @@ def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
                 os.link(temporary_path, output)
         finally:
             temporary_path.unlink(missing_ok=True)
+    finally:
+        book.close()
     return output, count
 
 
@@ -147,12 +175,22 @@ def main():
                            "1-based positions including the cover, not printed page numbers.")
     selection.add_argument("--no-auto-spreads", dest="spreads", action="store_const", const="",
                            help="Keep each source page separate.")
+    selection.add_argument("--check-spreads", action="store_true",
+                           help="Report detected spreads and exit without writing a PDF.")
     parser.add_argument("--spread-threshold", type=float, default=0.08,
                         help="Maximum normalized edge difference (default: 0.08); lower is stricter.")
     parser.add_argument("--reading-direction", choices=("ltr", "rtl"), default="ltr",
                         help="Direction for detecting and placing pairs (default: ltr).")
     args = parser.parse_args()
     try:
+        if args.check_spreads:
+            starts = check_pdf_spreads(
+                args.source, args.spread_threshold,
+                progress=lambda message: print(message, flush=True),
+                reading_direction=args.reading_direction,
+            )
+            print(f"Found {len(starts)} spread(s).")
+            return
         output, count = convert_pdf_to_pdf(
             args.source, args.output, args.overwrite, args.spreads, args.spread_threshold,
             progress=lambda message: print(message, flush=True),

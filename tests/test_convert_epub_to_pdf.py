@@ -9,7 +9,9 @@ import zipfile
 from PIL import Image, ImageDraw
 from pypdf import PdfReader
 
-from converters.convert_epub_to_pdf import convert_epub_to_pdf, inspect_epub, resource_path
+from converters.convert_epub_to_pdf import (
+    check_epub_spreads, convert_epub_to_pdf, inspect_epub, resource_path,
+)
 
 
 def png(size=(120, 180), color="red"):
@@ -135,6 +137,35 @@ class EpubTests(unittest.TestCase):
             convert_epub_to_pdf(self.source, mode="comic")
         with self.assertRaisesRegex(ValueError, "Explicit spreads"):
             convert_epub_to_pdf(self.source, spreads="1-2")
+
+    def test_check_spreads_without_conversion(self):
+        with Image.new("RGB", (240, 180)) as scene:
+            draw = ImageDraw.Draw(scene)
+            for y in range(180):
+                draw.line((0, y, 239, y), fill=(y, 255 - y, (2 * y) % 256))
+            draw.polygon([(40, 10), (210, 150), (190, 170), (20, 30)], fill="navy")
+            images = {}
+            for name, x in [("left.png", 0), ("right.png", 120)]:
+                with scene.crop((x, 0, x + 120, 180)) as half:
+                    data = io.BytesIO()
+                    half.save(data, format="PNG")
+                    images[name] = data.getvalue()
+        make_epub(self.source, [f'<img src="../images/{name}"/>' for name in images], images)
+        before = set(self.folder.iterdir())
+        self.assertEqual(check_epub_spreads(self.source), {1})
+        self.assertEqual(set(self.folder.iterdir()), before)
+        script = Path(__file__).resolve().parents[1] / "converters/convert_epub_to_pdf.py"
+        result = subprocess.run(
+            [sys.executable, str(script), str(self.source), "--check-spreads"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Detected spreads: 1-2", result.stdout)
+        self.assertIn("Found 1 spread(s).", result.stdout)
+        self.assertEqual(set(self.folder.iterdir()), before)
+        make_epub(self.source, ['<p>Text only.</p><img src="../images/a.png"/>'], {"a.png": png()})
+        with self.assertRaisesRegex(ValueError, "image-only comic"):
+            check_epub_spreads(self.source)
 
 
 if __name__ == "__main__":

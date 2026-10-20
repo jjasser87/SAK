@@ -39,6 +39,31 @@ def spread_starts(specification, image_count):
     return starts
 
 
+def format_spread_pairs(starts):
+    """Format 1-based spread starts as a comma-separated pair list, or 'none'."""
+    return ",".join(f"{start}-{start + 1}" for start in sorted(starts)) or "none"
+
+
+def comic_image_entries(archive):
+    """Return naturally sorted image members from a CBZ archive."""
+    Image.init()
+    extensions = {
+        ext for ext, name in Image.registered_extensions().items()
+        if name in Image.OPEN and ext != ".pdf"
+    }
+    images = sorted(
+        (entry for entry in archive.infolist()
+         if not entry.is_dir()
+         and PurePosixPath(entry.filename).suffix.lower() in extensions
+         and not any(part == "__MACOSX" or part.startswith(".")
+                     for part in PurePosixPath(entry.filename).parts)),
+        key=lambda entry: natural_key(entry.filename),
+    )
+    if not images:
+        raise ValueError("No supported images found in the archive.")
+    return images
+
+
 def edge_profile(image, right=False):
     """Average a narrow edge into a resolution-independent vertical RGB profile."""
     width, height = image.size
@@ -145,8 +170,8 @@ def write_image_pdf(archive, images, output, title, overwrite=False, spreads=Non
     starts = (detect_spreads(archive, images, spread_threshold, progress, right_to_left)
               if spreads is None else spread_starts(spreads, len(images)))
     if progress:
-        pairs = ",".join(f"{start}-{start + 1}" for start in sorted(starts)) or "none"
-        progress(f"{'Detected' if spreads is None else 'Selected'} spreads: {pairs}")
+        progress(f"{'Detected' if spreads is None else 'Selected'} spreads: "
+                 f"{format_spread_pairs(starts)}")
     with tempfile.NamedTemporaryFile(
         dir=output.parent, prefix=f".{output.stem}-", suffix=".pdf", delete=False
     ) as temporary:
@@ -190,6 +215,28 @@ def write_image_pdf(archive, images, output, title, overwrite=False, spreads=Non
     return output, len(images) - len(starts)
 
 
+def resolve_cbz_source(source):
+    """Return a resolved CBZ path, or raise if the file is missing or not a CBZ."""
+    source = Path(source).expanduser().resolve()
+    if not source.is_file() or source.suffix.lower() != ".cbz":
+        raise ValueError(f"Not a CBZ file: {source}")
+    return source
+
+
+def check_cbz_spreads(source, spread_threshold=0.08, progress=None):
+    """Detect spreads in a CBZ without writing a PDF; return 1-based start positions."""
+    source = resolve_cbz_source(source)
+    with zipfile.ZipFile(source) as archive:
+        try:
+            images = comic_image_entries(archive)
+        except ValueError as exc:
+            raise ValueError(f"No supported images found in {source}.") from exc
+        starts = detect_spreads(archive, images, spread_threshold, progress)
+    if progress:
+        progress(f"Detected spreads: {format_spread_pairs(starts)}")
+    return starts
+
+
 def convert_cbz_to_pdf(source, output=None, overwrite=False, spreads=None,
                        spread_threshold=0.08, progress=None):
     """Return (output path, page count); fit each complete image on a portrait page.
@@ -207,9 +254,7 @@ def convert_cbz_to_pdf(source, output=None, overwrite=False, spreads=None,
     images share a common displayed height and fit on the first image's portrait
     paper size. Other images remain separate.
     """
-    source = Path(source).expanduser().resolve()
-    if not source.is_file() or source.suffix.lower() != ".cbz":
-        raise ValueError(f"Not a CBZ file: {source}")
+    source = resolve_cbz_source(source)
     output = Path(output).expanduser().absolute() if output else source.with_suffix(".pdf")
     if output.suffix.lower() != ".pdf":
         raise ValueError("The output filename must end in .pdf.")
@@ -218,22 +263,11 @@ def convert_cbz_to_pdf(source, output=None, overwrite=False, spreads=None,
     if output.exists() and not overwrite:
         raise FileExistsError(f"Output already exists: {output}. Use --overwrite to replace it.")
 
-    Image.init()
-    extensions = {
-        ext for ext, name in Image.registered_extensions().items()
-        if name in Image.OPEN and ext != ".pdf"
-    }
     with zipfile.ZipFile(source) as archive:
-        images = sorted(
-            (entry for entry in archive.infolist()
-             if not entry.is_dir()
-             and PurePosixPath(entry.filename).suffix.lower() in extensions
-             and not any(part == "__MACOSX" or part.startswith(".")
-                         for part in PurePosixPath(entry.filename).parts)),
-            key=lambda entry: natural_key(entry.filename),
-        )
-        if not images:
-            raise ValueError(f"No supported images found in {source}.")
+        try:
+            images = comic_image_entries(archive)
+        except ValueError as exc:
+            raise ValueError(f"No supported images found in {source}.") from exc
         return write_image_pdf(archive, images, output, source.stem, overwrite,
                                spreads, spread_threshold, progress)
 
@@ -251,10 +285,19 @@ def main():
     )
     selection.add_argument("--no-auto-spreads", dest="spreads", action="store_const", const="",
                            help="Keep separate source images on separate pages.")
+    selection.add_argument("--check-spreads", action="store_true",
+                           help="Report detected spreads and exit without writing a PDF.")
     parser.add_argument("--spread-threshold", type=float, default=0.08,
                         help="Maximum normalized edge difference (default: 0.08); lower is stricter.")
     args = parser.parse_args()
     try:
+        if args.check_spreads:
+            starts = check_cbz_spreads(
+                args.source, args.spread_threshold,
+                progress=lambda message: print(message, flush=True),
+            )
+            print(f"Found {len(starts)} spread(s).")
+            return
         output, count = convert_cbz_to_pdf(
             args.source, args.output, args.overwrite, args.spreads, args.spread_threshold,
             progress=lambda message: print(message, flush=True),
