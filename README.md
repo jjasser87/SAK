@@ -5,6 +5,7 @@ A collection of utility scripts for miscellaneous tasks.
 ## Table of Contents
 - [Benchmarks](#benchmarks)
 - [PDF Converters](#pdf-converters)
+- [Image Converters](#image-converters)
 - [Article Extractor](#article-extractor)
 - [Requirements](#requirements)
 - [Calendar Sync](#calendar-sync)
@@ -24,7 +25,7 @@ Runs a simple CPU benchmark using prime counting, Monte Carlo Pi estimation, and
 
 ## PDF Converters
 
-Located in the `converters/` directory, these scripts help you convert different file formats to PDF.
+Located in the `converters/` directory, these scripts help you convert different file formats to PDF. Image-to-image converters are listed under [Image Converters](#image-converters).
 
 ### 1. `convert_docx_to_pdf.py`
 Converts `.docx` files to `.pdf` using LibreOffice or Microsoft Word on macOS.
@@ -119,6 +120,21 @@ Reformats an existing comic PDF using the same spread detection and layout as th
 - **Reading-copy scope**: Visible annotation appearances become static page artwork. Interactive forms and password-locked PDFs are rejected. Links, attachments, page labels, layers, signatures, and other interactive/document-level features are not preserved. This is a comic layout converter, not a general PDF archival copier.
 - **Safety**: Conversion failures leave an existing output intact. The output directory must already exist. The input file is never modified.
 - **Dependencies**: Uses the existing `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9` requirements. PDF page reuse follows [PyMuPDF's page placement API](https://pymupdf.readthedocs.io/en/latest/page.html#Page.show_pdf_page).
+
+## Image Converters
+
+Also located in the `converters/` directory, these scripts convert between image formats.
+
+### 1. `convert_heic_to_png.py`
+Converts HEIC/HEIF images (such as iPhone photos) to lossless `.png` files.
+- **Usage**:
+  - `python converters/convert_heic_to_png.py` (converts all `.heic`/`.heif` files in the current directory)
+  - `python converters/convert_heic_to_png.py <filename>.heic` (creates `<filename>.png` beside the source)
+  - `python converters/convert_heic_to_png.py <filename>.heic -o "output.png"` (single file only)
+  - `python converters/convert_heic_to_png.py "/path/to/photos"` (converts a specific folder; subfolders are not included)
+  - Add `--overwrite` to replace existing PNG files; otherwise existing outputs are left alone and reported as errors.
+- **Behavior**: Extensions are matched case-insensitively. Only the primary image is converted, and transparency is preserved. Rotation stored in the HEIF container is applied. Conversion failures leave existing outputs intact and exit with status 1.
+- **Dependencies**: Requires `Pillow` and `pillow-heif` (both in `requirements.txt`).
 
 ## Article Extractor
 
