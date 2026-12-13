@@ -54,9 +54,10 @@ class PdfComicTests(unittest.TestCase):
             self.assertEqual(count, 2)
             with pymupdf.open(output) as book:
                 self.assertEqual([row[2] for row in book.get_toc()], [1, 1, 2])
-                self.assertEqual(book[0].rect, pymupdf.Rect(0, 0, 120, 180))
+                self.assertEqual(book[0].rect, pymupdf.Rect(0, 0, 180, 120))
+                self.assertEqual(book[1].rect, pymupdf.Rect(0, 0, 120, 180))
                 pix = book[0].get_pixmap()
-                colors = [pix.pixel(x, 90) for x in (30, 90)]
+                colors = [pix.pixel(x, 60) for x in (50, 130)]
                 self.assertEqual(colors, [(255, 0, 0), (0, 0, 255)] if direction == "ltr"
                                  else [(0, 0, 255), (255, 0, 0)])
                 self.assertIn("Page 1", book[0].get_text())
@@ -87,6 +88,7 @@ class PdfComicTests(unittest.TestCase):
             self.assertEqual(count, 1, messages)
             self.assertIn("Detected spreads: 1-2", messages)
             with pymupdf.open(output) as book:
+                self.assertGreater(book[0].rect.width, book[0].rect.height)
                 copied = [book.extract_image(item[0])["image"] for item in book[0].get_images()]
                 self.assertCountEqual(copied, halves)
             _, count = convert_pdf_to_pdf(self.source, overwrite=True, spreads="")

@@ -76,10 +76,17 @@ class ConvertCbzTests(unittest.TestCase):
         self.assertEqual(len(pages[0].images), 1)
         self.assertEqual(len(pages[2].images), 1)
         self.assertEqual(sorted(image.image.size for image in pages[1].images), [(20, 30), (40, 60)])
-        self.assertEqual((float(pages[1].mediabox.width), float(pages[1].mediabox.height)), (20, 30))
-        matrices = [list(operands) for operands, op in pages[1].get_contents().operations if op == b"cm"]
-        self.assertIn([10, 0, 0, 15, 0, 7.5], matrices)
-        self.assertIn([10, 0, 0, 15, 10, 7.5], matrices)
+        # The spread page is landscape; the single pages stay portrait.
+        self.assertEqual((float(pages[1].mediabox.width), float(pages[1].mediabox.height)), (30, 20))
+        self.assertEqual((float(pages[0].mediabox.width), float(pages[0].mediabox.height)), (10, 15))
+        matrices = [[float(value) for value in operands]
+                    for operands, op in pages[1].get_contents().operations if op == b"cm"]
+        # Both halves share a 20-point height and are centered side by side.
+        for x in (5 / 3, 5 / 3 + 40 / 3):
+            self.assertTrue(any(
+                all(abs(actual - expected) < 1e-3
+                    for actual, expected in zip(matrix, (40 / 3, 0, 0, 20, x, 0)))
+                for matrix in matrices), (x, matrices))
 
     def test_invalid_spreads_do_not_create_output(self):
         with zipfile.ZipFile(self.source, "w") as archive:
@@ -143,7 +150,11 @@ class ConvertCbzTests(unittest.TestCase):
                     archive.writestr("m-left.png", left_data.getvalue())
                 output, count = convert_cbz_to_pdf(self.source, overwrite=True)
                 self.assertEqual(count, cover_count + 1)
-                self.assertEqual(len(PdfReader(output).pages[-1].images), 2)
+                last_page = PdfReader(output).pages[-1]
+                self.assertEqual(len(last_page.images), 2)
+                self.assertGreater(float(last_page.mediabox.width), float(last_page.mediabox.height))
+                for page in PdfReader(output).pages[:-1]:
+                    self.assertLess(float(page.mediabox.width), float(page.mediabox.height))
                 _, separate = convert_cbz_to_pdf(self.source, overwrite=True, spreads="")
                 self.assertEqual(separate, cover_count + 2)
 
