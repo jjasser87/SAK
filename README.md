@@ -5,6 +5,7 @@ A collection of utility scripts for miscellaneous tasks.
 ## Table of Contents
 - [Benchmarks](#benchmarks)
 - [PDF Converters](#pdf-converters)
+- [Comic EPUB Converter](#comic-epub-converter)
 - [Article Extractor](#article-extractor)
 - [Requirements](#requirements)
 - [Calendar Sync](#calendar-sync)
@@ -119,6 +120,22 @@ Reformats an existing comic PDF using the same spread detection and portrait lay
 - **Reading-copy scope**: Visible annotation appearances become static page artwork. Interactive forms and password-locked PDFs are rejected. Links, attachments, page labels, layers, signatures, and other interactive/document-level features are not preserved. This is a comic layout converter, not a general PDF archival copier.
 - **Safety**: Conversion failures leave an existing output intact. The output directory must already exist. The input file is never modified.
 - **Dependencies**: Uses the existing `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9` requirements. PDF page reuse follows [PyMuPDF's page placement API](https://pymupdf.readthedocs.io/en/latest/page.html#Page.show_pdf_page).
+
+## Comic EPUB Converter
+
+`converters/convert_comic_to_epub.py` creates a [fixed-layout EPUB 3](https://www.w3.org/TR/epub-33/#sec-fixed-layouts) from a CBZ or comic PDF. Each source image or PDF page gets its own EPUB page. Wide spreads stay intact, and separate pages stay separate. The first page serves as the cover.
+
+```bash
+python3 converters/convert_comic_to_epub.py "comic.cbz"
+python3 converters/convert_comic_to_epub.py "comic.pdf" -o "comic from PDF.epub"
+python3 converters/convert_comic_to_epub.py "manga.cbz" --reading-direction rtl --title "Volume 1"
+python3 converters/convert_comic_to_epub.py "large.pdf" --pdf-long-edge 1800
+```
+
+- **CBZ** files use natural image order (page 2 before page 10). Compatible JPEG and PNG images are copied without recompression. Other formats and images that need orientation correction become PNGs. Only the first frame is used.
+- **PDF** pages become JPEGs with a 2400-pixel long edge by default. Lower `--pdf-long-edge` for smaller files or raise it for finer detail. The visible crop and rotation are preserved. Text becomes part of the image, and links and other interactive features are lost. Password-locked PDFs and forms are unsupported.
+- **Reading order and title** default to left-to-right and the PDF title or filename. Use `--reading-direction rtl` for right-to-left page turns without reversing the source order.
+- **Output** defaults to a sibling file with the same stem and an `.epub` extension. Use `-o` for a distinct name if the CBZ and PDF share a filename. Existing EPUBs are protected unless you pass `--overwrite`. The converter uses the existing project dependencies.
 
 ## Article Extractor
 
