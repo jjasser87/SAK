@@ -1,5 +1,7 @@
 import io
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -8,7 +10,7 @@ import zipfile
 from PIL import Image
 import pymupdf
 
-from converters.convert_comic_to_epub import convert_comic_to_epub
+from converters.convert_comic_to_epub import check_comic_spreads, convert_comic_to_epub
 from converters.convert_epub_to_pdf import inspect_epub
 
 
@@ -98,6 +100,94 @@ class ComicEpubTests(unittest.TestCase):
                     self.assertEqual((image.format, image.size), ("JPEG", size))
                     self.assertGreater(image.getpixel((50, 50))[channel], 240)
 
+    def make_split_comic(self, suffix, rtl=False):
+        # Only the two inner edges share this pattern, so direction matters.
+        halves = []
+        for x, color in [(70, "red"), (0, "blue")]:
+            with Image.new("RGB", (80, 120), color) as image:
+                image.paste("white", (x, 0, x + 10, 120))
+                image.paste("black", (x, 15, x + 10, 45))
+                image.paste("navy", (x, 66, x + 10, 113))
+                data = io.BytesIO()
+                image.save(data, "PNG")
+                halves.append(data.getvalue())
+        if rtl:
+            halves.reverse()
+        pages = [self.image("PNG", (80, 120)), *halves, self.image("PNG", (80, 120))]
+        source = self.folder / f"split.{suffix}"
+        if suffix == "cbz":
+            with zipfile.ZipFile(source, "w") as archive:
+                for i, data in enumerate(pages):
+                    archive.writestr(f"{i}.png", data)
+        else:
+            with pymupdf.open() as book:
+                for data in pages:
+                    page = book.new_page(width=80, height=120)
+                    page.insert_image(page.rect, stream=data)
+                book.save(source)
+        return source
+
+    def test_spread_detection_placement_and_navigation(self):
+        for suffix in ("cbz", "pdf"):
+            for direction in ("ltr", "rtl"):
+                with self.subTest(suffix=suffix, direction=direction):
+                    source = self.make_split_comic(suffix, rtl=direction == "rtl")
+                    opposite = "rtl" if direction == "ltr" else "ltr"
+                    self.assertEqual(check_comic_spreads(source, reading_direction=opposite), set())
+                    self.assertEqual(check_comic_spreads(source, reading_direction=direction), {2})
+                    messages = []
+                    output, count = convert_comic_to_epub(
+                        source, reading_direction=direction, overwrite=True,
+                        pdf_long_edge=120, progress=messages.append)
+                    self.assertIn("Detected spreads: 2-3", messages)
+                    self.assertEqual(count, 3)
+                    with zipfile.ZipFile(output) as archive:
+                        _, rtl, images = inspect_epub(archive)
+                        self.assertEqual(rtl, direction == "rtl")
+                        self.assertEqual(len(images), 3)
+                        nav = ET.fromstring(archive.read("EPUB/nav.xhtml"))
+                        links = nav.findall(".//{*}a")
+                        self.assertEqual(len(links), 3)
+                        page = ET.fromstring(archive.read("EPUB/" + links[1].get("href")))
+                        self.assertEqual(page.find(".//{*}meta").get("content"), "width=160, height=120")
+                        with Image.open(io.BytesIO(archive.read(images[1]))) as spread:
+                            self.assertEqual(spread.size, (160, 120))
+                            self.assertGreater(spread.getpixel((20, 60))[0], 240)
+                            self.assertGreater(spread.getpixel((140, 60))[2], 240)
+                            for x in (79, 80):
+                                self.assertLess(max(spread.getpixel((x, 23))), 10)
+                    _, separate = convert_comic_to_epub(source, overwrite=True, spreads="",
+                                                        reading_direction=direction, pdf_long_edge=120)
+                    self.assertEqual(separate, 4)
+
+    def test_explicit_pairs_replace_detection_and_scale_to_common_height(self):
+        source = self.make_split_comic("cbz")
+        with zipfile.ZipFile(source, "a") as archive:
+            archive.writestr("4.png", self.image("PNG", (160, 240)))
+        output, count = convert_comic_to_epub(source, spreads="4-5")
+        self.assertEqual(count, 4)
+        with zipfile.ZipFile(output) as archive:
+            _, _, images = inspect_epub(archive)
+            with Image.open(io.BytesIO(archive.read(images[-1]))) as image:
+                self.assertEqual(image.size, (320, 240))
+        with self.assertRaisesRegex(ValueError, "Overlapping"):
+            convert_comic_to_epub(source, spreads="1-2,2-3", overwrite=True)
+        with self.assertRaisesRegex(ValueError, "threshold"):
+            check_comic_spreads(source, spread_threshold=0)
+
+    def test_preview_and_override_cli(self):
+        source = self.make_split_comic("cbz", rtl=True)
+        script = Path(__file__).resolve().parents[1] / "converters/convert_comic_to_epub.py"
+        command = [sys.executable, str(script), str(source), "--reading-direction", "rtl"]
+        result = subprocess.run(command + ["--check-spreads"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Detected spreads: 2-3", result.stdout)
+        self.assertEqual(list(self.folder.iterdir()), [source])
+        for options, count in [(["--no-auto-spreads"], 4), (["--spreads", "1-2,3-4"], 2)]:
+            result = subprocess.run(command + options + ["--overwrite"], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"Converted {count} pages", result.stdout)
+
     def test_failed_overwrite_preserves_existing_epub(self):
         with zipfile.ZipFile(self.cbz, "w") as archive:
             archive.writestr("1.png", self.image("PNG"))
@@ -108,7 +198,7 @@ class ComicEpubTests(unittest.TestCase):
         with zipfile.ZipFile(self.cbz, "a") as archive:
             archive.writestr("2.png", b"broken")
         with self.assertRaisesRegex(ValueError, "2.png"):
-            convert_comic_to_epub(self.cbz, overwrite=True)
+            convert_comic_to_epub(self.cbz, overwrite=True, spreads="1-2")
         self.assertEqual(output.read_bytes(), original)
         self.assertEqual(set(self.folder.iterdir()), {self.cbz, output})
 

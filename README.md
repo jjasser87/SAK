@@ -5,11 +5,8 @@ A collection of utility scripts for miscellaneous tasks.
 ## Table of Contents
 - [Benchmarks](#benchmarks)
 - [PDF Converters](#pdf-converters)
-<<<<<<< HEAD
 - [Comic EPUB Converter](#comic-epub-converter)
-=======
 - [Image Converters](#image-converters)
->>>>>>> 8c7233c6533e189f9641734424cfc36266fc89c8
 - [Article Extractor](#article-extractor)
 - [Requirements](#requirements)
 - [Calendar Sync](#calendar-sync)
@@ -125,23 +122,29 @@ Reformats an existing comic PDF using the same spread detection and layout as th
 - **Safety**: Conversion failures leave an existing output intact. The output directory must already exist. The input file is never modified.
 - **Dependencies**: Uses the existing `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9` requirements. PDF page reuse follows [PyMuPDF's page placement API](https://pymupdf.readthedocs.io/en/latest/page.html#Page.show_pdf_page).
 
-<<<<<<< HEAD
 ## Comic EPUB Converter
 
-`converters/convert_comic_to_epub.py` creates a [fixed-layout EPUB 3](https://www.w3.org/TR/epub-33/#sec-fixed-layouts) from a CBZ or comic PDF. Each source image or PDF page gets its own EPUB page. Wide spreads stay intact, and separate pages stay separate. The first page serves as the cover.
+`converters/convert_comic_to_epub.py` creates a [fixed-layout EPUB 3](https://www.w3.org/TR/epub-33/#sec-fixed-layouts) from a CBZ or comic PDF. By default it compares adjacent portrait pages and joins matching halves into one landscape page. Existing wide spreads stay intact. The first output page serves as the cover.
 
 ```bash
 python3 converters/convert_comic_to_epub.py "comic.cbz"
 python3 converters/convert_comic_to_epub.py "comic.pdf" -o "comic from PDF.epub"
+python3 converters/convert_comic_to_epub.py "comic.cbz" --check-spreads
+python3 converters/convert_comic_to_epub.py "comic.pdf" --spreads "2-3,12-13"
+python3 converters/convert_comic_to_epub.py "comic.cbz" --no-auto-spreads
 python3 converters/convert_comic_to_epub.py "manga.cbz" --reading-direction rtl --title "Volume 1"
 python3 converters/convert_comic_to_epub.py "large.pdf" --pdf-long-edge 1800
 ```
 
-- **CBZ** files use natural image order (page 2 before page 10). Compatible JPEG and PNG images are copied without recompression. Other formats and images that need orientation correction become PNGs. Only the first frame is used.
+- **Preview** detected pairs with `--check-spreads` without writing an EPUB. Similar artwork can produce false matches, and gutters can hide real spreads. Lower `--spread-threshold` from its default of 0.08 for stricter matching.
+- **Overrides** apply to either format. Use `--spreads` to join only the listed adjacent, non-overlapping pairs. Count from 1 in source order, including the cover. Use `--no-auto-spreads` to keep every page separate.
+- **Layout** scales both halves proportionally to the taller height and places them side by side without cropping. With `--reading-direction rtl`, the first half goes on the right and detection compares the corresponding edges. The book's page order stays the same.
+- **CBZ** files use natural image order (page 2 before page 10). Unpaired, compatible JPEG and PNG images are copied without recompression. Joined spreads, other formats and images that need orientation correction become PNGs. Only the first frame is used.
 - **PDF** pages become JPEGs with a 2400-pixel long edge by default. Lower `--pdf-long-edge` for smaller files or raise it for finer detail. The visible crop and rotation are preserved. Text becomes part of the image, and links and other interactive features are lost. Password-locked PDFs and forms are unsupported.
-- **Reading order and title** default to left-to-right and the PDF title or filename. Use `--reading-direction rtl` for right-to-left page turns without reversing the source order.
+- **PDF resolution** applies to each source page. A joined spread can be wider than `--pdf-long-edge`.
+- **Reading order and title** default to left-to-right and the PDF title or filename.
 - **Output** defaults to a sibling file with the same stem and an `.epub` extension. Use `-o` for a distinct name if the CBZ and PDF share a filename. Existing EPUBs are protected unless you pass `--overwrite`. The converter uses the existing project dependencies.
-=======
+
 ## Image Converters
 
 Also located in the `converters/` directory, these scripts convert between image formats.
@@ -156,7 +159,6 @@ Converts HEIC/HEIF images (such as iPhone photos) to lossless `.png` files.
   - Add `--overwrite` to replace existing PNG files; otherwise existing outputs are left alone and reported as errors.
 - **Behavior**: Extensions are matched case-insensitively. Only the primary image is converted, and transparency is preserved. Rotation stored in the HEIF container is applied. Conversion failures leave existing outputs intact and exit with status 1.
 - **Dependencies**: Requires `Pillow` and `pillow-heif` (both in `requirements.txt`).
->>>>>>> 8c7233c6533e189f9641734424cfc36266fc89c8
 
 ## Article Extractor
 
