@@ -5,7 +5,11 @@ A collection of utility scripts for miscellaneous tasks.
 ## Table of Contents
 - [Benchmarks](#benchmarks)
 - [PDF Converters](#pdf-converters)
+<<<<<<< HEAD
 - [Comic EPUB Converter](#comic-epub-converter)
+=======
+- [Image Converters](#image-converters)
+>>>>>>> 8c7233c6533e189f9641734424cfc36266fc89c8
 - [Article Extractor](#article-extractor)
 - [Requirements](#requirements)
 - [Calendar Sync](#calendar-sync)
@@ -25,7 +29,7 @@ Runs a simple CPU benchmark using prime counting, Monte Carlo Pi estimation, and
 
 ## PDF Converters
 
-Located in the `converters/` directory, these scripts help you convert different file formats to PDF.
+Located in the `converters/` directory, these scripts help you convert different file formats to PDF. Image-to-image converters are listed under [Image Converters](#image-converters).
 
 ### 1. `convert_docx_to_pdf.py`
 Converts `.docx` files to `.pdf` using LibreOffice or Microsoft Word on macOS.
@@ -68,7 +72,7 @@ Combines the images in a folder into one PDF, with one image per page.
 - **Dependencies**: Requires `Pillow` and `reportlab` (both in `requirements.txt`).
 
 ### 6. `convert_cbz_to_pdf.py`
-Converts a CBZ comic archive into a PDF. By default, it compares adjacent image edges to detect and join two-page spreads on one portrait page. Wide images already containing a spread also fit on portrait pages.
+Converts a CBZ comic archive into a PDF. By default, it compares adjacent image edges to detect and join two-page spreads on one landscape page (width greater than height), so a spread fills the screen when the device is rotated. Single pages stay portrait, and wide images already containing a spread also fit on portrait pages.
 - **Usage**:
   - `python converters/convert_cbz_to_pdf.py "comic.cbz"` (creates `comic.pdf` beside the archive)
   - `python converters/convert_cbz_to_pdf.py "comic.cbz" -o "reading copy.pdf"`
@@ -79,7 +83,7 @@ Converts a CBZ comic archive into a PDF. By default, it compares adjacent image 
   - Add `--overwrite` to replace an existing PDF.
 - **Layout**: Wide images are scaled proportionally and centered on portrait paper, with white space above and below; nothing is split, cropped, or rotated. Portrait images retain their dimensions at 72 pixels per inch; wide images use their dimensions swapped as the paper size. Square images use square pages. EXIF orientation is applied and transparency is rendered on white.
 - **Automatic detection**: Compares vertical color profiles at the right edge of one portrait image and the left edge of the next, independent of filenames, page parity, and image resolution. Requires varied, closely matching edges with consistent alignment; rejects uniform margins and ambiguous overlapping matches. Prints detected pairs and progress. Use `--check-spreads` to run detection alone without writing a PDF. This is a heuristic: cropped, guttered, or misaligned scans may be missed, and similar artwork may produce false matches. Review the pairs; use a lower threshold, `--spreads`, or `--no-auto-spreads` to override detection. No comic-specific page lists are built into the script.
-- **Separate spread halves**: `--spreads` replaces automatic detection with your explicit list. It uses 1-based positions in the naturally sorted image list, including the cover, not the comic's printed page numbers. Each pair must be adjacent and cannot overlap another pair. The first image is placed on the left and the second on the right, touching at the seam, scaled proportionally to a common height on the first image's portrait paper size. All unlisted pages remain separate. Original JPEG data is embedded without recompression when no orientation correction is needed.
+- **Separate spread halves**: `--spreads` replaces automatic detection with your explicit list. It uses 1-based positions in the naturally sorted image list, including the cover, not the comic's printed page numbers. Each pair must be adjacent and cannot overlap another pair. The first image is placed on the left and the second on the right, touching at the seam, scaled proportionally to a common height on a landscape page sized from the first image's dimensions. All unlisted pages remain separate. Original JPEG data is embedded without recompression when no orientation correction is needed.
 - **Ordering**: Natural, case-insensitive archive-path order (`page2` before `page10`), including nested folders. Non-image files, hidden entries, and macOS metadata are ignored. Animated images use the first frame only.
 - **Safety**: Archive paths are never extracted. A corrupt image stops conversion and leaves any existing PDF intact. The output folder must already exist.
 - **Dependencies**: Requires `Pillow` and `reportlab` (both in `requirements.txt`).
@@ -95,7 +99,7 @@ Converts comic and text EPUBs into PDFs. Chooses the conversion mode automatical
   - `python converters/convert_epub_to_pdf.py "comic.epub" --check-spreads` (report detected pairs without writing a PDF)
   - `python converters/convert_epub_to_pdf.py "book.epub" --page-size LETTER --font-size 14`
   - Add `--overwrite` to replace an existing PDF.
-- **Comic mode**: When every primary reading-order document contains a single page image without prose or other artwork, uses the same automatic spread detector and portrait layout as the CBZ converter. Supports raster images in XHTML `<img>` and simple SVG `<image>` wrappers, including relative and URL-encoded paths. Unreferenced images are not appended. Original image quality, EXIF orientation, and white transparency backgrounds follow the CBZ behavior.
+- **Comic mode**: When every primary reading-order document contains a single page image without prose or other artwork, uses the same automatic spread detector and layout (portrait pages, landscape spread pages) as the CBZ converter. Supports raster images in XHTML `<img>` and simple SVG `<image>` wrappers, including relative and URL-encoded paths. Unreferenced images are not appended. Original image quality, EXIF orientation, and white transparency backgrounds follow the CBZ behavior.
 - **Reading order**: Follows the EPUB package's spine, not filename order. Non-linear items and navigation documents are excluded from comic pages. Pair numbers count images in that reading order, including the cover if it is in the spine. Right-to-left books use their declared reading direction for edge matching and pair placement; `--reading-direction ltr` or `rtl` overrides it for comics.
 - **Text and mixed-content books**: Uses PyMuPDF's EPUB renderer to reflow the complete book into searchable portrait pages, including illustrations, headings, and supported styling. Defaults to A4 and an 11-point base font; `--page-size` accepts `A4` or `LETTER`, and `--font-size` accepts 6-48 points. Publisher CSS can override the base font size. Metadata, available chapter outlines, and external URI links are copied. Internal link fidelity and complex CSS/fixed layouts depend on the renderer; exact reproduction of every EPUB layout is not guaranteed.
 - **Mode overrides**: `--mode text` forces full-book rendering. `--mode comic` requires image-only page documents and errors if it would discard text or complex artwork. Text/mixed-content mode does not join spreads or rasterize the text; explicit `--spreads` is rejected in that mode. Automatic comic detection remains a heuristic, with the same limitations and overrides as the CBZ converter.
@@ -104,7 +108,7 @@ Converts comic and text EPUBs into PDFs. Chooses the conversion mode automatical
 - **Format references**: [EPUB reading order](https://www.w3.org/TR/epub-33/) and [PyMuPDF document conversion](https://pymupdf.readthedocs.io/en/latest/document.html).
 
 ### 8. `convert_pdf_to_pdf.py`
-Reformats an existing comic PDF using the same spread detection and portrait layout as the CBZ and EPUB comic converters.
+Reformats an existing comic PDF using the same spread detection and layout as the CBZ and EPUB comic converters.
 - **Usage**:
   - `python converters/convert_pdf_to_pdf.py "comic.pdf"` (creates `comic-converted.pdf` beside the source)
   - `python converters/convert_pdf_to_pdf.py "comic.pdf" -o "reading copy.pdf"`
@@ -114,13 +118,14 @@ Reformats an existing comic PDF using the same spread detection and portrait lay
   - `python converters/convert_pdf_to_pdf.py "comic.pdf" --reading-direction rtl`
   - `python converters/convert_pdf_to_pdf.py "comic.pdf" --check-spreads` (report detected pairs without writing a PDF)
   - Add `--overwrite` to replace an existing output PDF; the source PDF cannot be replaced.
-- **Layout**: Uses PDF page order, including covers and blank pages. Pair numbers are 1-based PDF positions, not printed page labels. Each full visible page retains its existing crop and orientation, scaled proportionally and centered on portrait paper. Landscape pages use their original paper dimensions swapped; square pages remain square. Joined halves share a common displayed height on the first source page's portrait paper size. No new cropping or splitting is applied.
+- **Layout**: Uses PDF page order, including covers and blank pages. Pair numbers are 1-based PDF positions, not printed page labels. Each full visible page retains its existing crop and orientation, scaled proportionally and centered on portrait paper. Landscape pages use their original paper dimensions swapped; square pages remain square. Joined halves share a common displayed height on a landscape page (width greater than height) sized from the first source page's dimensions. No new cropping or splitting is applied.
 - **Quality**: Small previews are rendered only for automatic edge matching. The output reuses PDF text, vectors, and original images without rasterizing pages or recompressing images. Searchable text stays searchable. Basic metadata and internal page bookmarks are copied, with bookmarks mapped to joined pages.
 - **Detection**: Uses the same visual heuristic and overrides as CBZ/EPUB, with left-to-right pairing by default. Existing gutters and margins can prevent detection; review the reported pairs or specify them explicitly. `--check-spreads` runs detection alone without writing a PDF. `--reading-direction rtl` reverses placement within pairs and checks the corresponding edges without reversing the book's page order.
 - **Reading-copy scope**: Visible annotation appearances become static page artwork. Interactive forms and password-locked PDFs are rejected. Links, attachments, page labels, layers, signatures, and other interactive/document-level features are not preserved. This is a comic layout converter, not a general PDF archival copier.
 - **Safety**: Conversion failures leave an existing output intact. The output directory must already exist. The input file is never modified.
 - **Dependencies**: Uses the existing `Pillow`, `reportlab`, and `PyMuPDF>=1.24.9` requirements. PDF page reuse follows [PyMuPDF's page placement API](https://pymupdf.readthedocs.io/en/latest/page.html#Page.show_pdf_page).
 
+<<<<<<< HEAD
 ## Comic EPUB Converter
 
 `converters/convert_comic_to_epub.py` creates a [fixed-layout EPUB 3](https://www.w3.org/TR/epub-33/#sec-fixed-layouts) from a CBZ or comic PDF. Each source image or PDF page gets its own EPUB page. Wide spreads stay intact, and separate pages stay separate. The first page serves as the cover.
@@ -136,6 +141,22 @@ python3 converters/convert_comic_to_epub.py "large.pdf" --pdf-long-edge 1800
 - **PDF** pages become JPEGs with a 2400-pixel long edge by default. Lower `--pdf-long-edge` for smaller files or raise it for finer detail. The visible crop and rotation are preserved. Text becomes part of the image, and links and other interactive features are lost. Password-locked PDFs and forms are unsupported.
 - **Reading order and title** default to left-to-right and the PDF title or filename. Use `--reading-direction rtl` for right-to-left page turns without reversing the source order.
 - **Output** defaults to a sibling file with the same stem and an `.epub` extension. Use `-o` for a distinct name if the CBZ and PDF share a filename. Existing EPUBs are protected unless you pass `--overwrite`. The converter uses the existing project dependencies.
+=======
+## Image Converters
+
+Also located in the `converters/` directory, these scripts convert between image formats.
+
+### 1. `convert_heic_to_png.py`
+Converts HEIC/HEIF images (such as iPhone photos) to lossless `.png` files.
+- **Usage**:
+  - `python converters/convert_heic_to_png.py` (converts all `.heic`/`.heif` files in the current directory)
+  - `python converters/convert_heic_to_png.py <filename>.heic` (creates `<filename>.png` beside the source)
+  - `python converters/convert_heic_to_png.py <filename>.heic -o "output.png"` (single file only)
+  - `python converters/convert_heic_to_png.py "/path/to/photos"` (converts a specific folder; subfolders are not included)
+  - Add `--overwrite` to replace existing PNG files; otherwise existing outputs are left alone and reported as errors.
+- **Behavior**: Extensions are matched case-insensitively. Only the primary image is converted, and transparency is preserved. Rotation stored in the HEIF container is applied. Conversion failures leave existing outputs intact and exit with status 1.
+- **Dependencies**: Requires `Pillow` and `pillow-heif` (both in `requirements.txt`).
+>>>>>>> 8c7233c6533e189f9641734424cfc36266fc89c8
 
 ## Article Extractor
 

@@ -1,4 +1,4 @@
-"""Reformat comic PDFs onto portrait pages, automatically joining spread halves."""
+"""Reformat comic PDFs onto portrait pages, joining spread halves on landscape pages."""
 
 import argparse
 import os
@@ -74,7 +74,7 @@ def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
 
     Use PDF page order (including covers) for explicit one-based pairs. Full
     visible pages, including their existing crop and rotation, fit proportionally
-    onto the first page's portrait paper size. The source is never overwritten.
+    onto the first page's portrait paper size; joined spreads use landscape paper. The source is never overwritten.
     Text, vectors and original images remain PDF content, not rendered previews.
     Annotation appearances are baked into the reading copy; interactive forms
     are rejected. Links and other document-level interactive features are omitted.
@@ -111,7 +111,8 @@ def convert_pdf_to_pdf(source, output=None, overwrite=False, spreads=None,
                     group_size = 2 if index + 1 in starts else 1
                     numbers = list(range(index, index + group_size))
                     first = book[index].rect
-                    page_width, page_height = sorted((first.width, first.height))
+                    page_width, page_height = sorted((first.width, first.height),
+                                                     reverse=group_size == 2)
                     if reading_direction == "rtl":
                         numbers.reverse()
                     sizes = [book[number].rect for number in numbers]

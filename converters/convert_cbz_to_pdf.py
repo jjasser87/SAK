@@ -1,4 +1,4 @@
-"""Convert a CBZ comic to PDF, keeping complete spreads on portrait pages."""
+"""Convert a CBZ comic to PDF, placing complete spreads on landscape pages."""
 
 import argparse
 from contextlib import ExitStack, contextmanager
@@ -166,7 +166,7 @@ def read_page(archive, entry, temporary_dir):
 
 def write_image_pdf(archive, images, output, title, overwrite=False, spreads=None,
                     spread_threshold=0.08, progress=None, right_to_left=False):
-    """Render ordered archive images using the shared portrait/spread layout."""
+    """Render ordered archive images: portrait pages, landscape pages for spreads."""
     starts = (detect_spreads(archive, images, spread_threshold, progress, right_to_left)
               if spreads is None else spread_starts(spreads, len(images)))
     if progress:
@@ -189,7 +189,7 @@ def write_image_pdf(archive, images, output, title, overwrite=False, spreads=Non
                 width, height = pages[0][0].size
                 if right_to_left:
                     pages.reverse()
-                page_width, page_height = min(width, height), max(width, height)
+                page_width, page_height = sorted((width, height), reverse=group_size == 2)
                 # Normalize displayed heights without resampling either source.
                 ratios = [page.width / page.height for page, reader in pages]
                 draw_height = min(page_height, page_width / sum(ratios))
@@ -239,7 +239,7 @@ def check_cbz_spreads(source, spread_threshold=0.08, progress=None):
 
 def convert_cbz_to_pdf(source, output=None, overwrite=False, spreads=None,
                        spread_threshold=0.08, progress=None):
-    """Return (output path, page count); fit each complete image on a portrait page.
+    """Return (output path, page count); fit each complete image on a page.
 
     Portrait images retain their pixel dimensions at 72 pixels per inch. Wide
     images use those dimensions swapped as the paper size and are scaled to fit,
@@ -251,8 +251,9 @@ def convert_cbz_to_pdf(source, output=None, overwrite=False, spreads=None,
     string disables joining. Detection can miss cropped/misaligned scans and can
     mistake similar artwork for a spread, so review the reported pairs.
     Positions refer to naturally sorted images, not printed page numbers. Joined
-    images share a common displayed height and fit on the first image's portrait
-    paper size. Other images remain separate.
+    images share a common displayed height and fit on a landscape page (width
+    greater than height) using the first image's dimensions, so a rotated device
+    shows the spread as large as possible. Other images remain separate.
     """
     source = resolve_cbz_source(source)
     output = Path(output).expanduser().absolute() if output else source.with_suffix(".pdf")
