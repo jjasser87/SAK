@@ -4,6 +4,7 @@ A collection of utility scripts for miscellaneous tasks.
 
 ## Table of Contents
 - [Benchmarks](#benchmarks)
+- [Markdown to Word](#markdown-to-word)
 - [PDF Converters](#pdf-converters)
 - [Comic EPUB Converter](#comic-epub-converter)
 - [Image Converters](#image-converters)
@@ -23,6 +24,18 @@ Runs a simple CPU benchmark using prime counting, Monte Carlo Pi estimation, and
   - `--prime-limit` to adjust the prime-counting workload
   - `--pi-iterations` to adjust the Monte Carlo workload
   - `--hash-rounds` and `--hash-block-size` to adjust the hashing workload
+
+## Markdown to Word
+
+Convert UTF-8 Markdown to editable Word documents with GitHub-style headings, lists, tables, links, and code blocks. Install the bundled Pandoc engine with `python -m pip install pypandoc_binary`. Word is optional.
+
+```sh
+python converters/convert_md_to_docx.py notes.md
+python converters/convert_md_to_docx.py notes.md -o report.docx
+python converters/convert_md_to_docx.py articles --overwrite
+```
+
+With no arguments, the converter processes all `.md` and `.markdown` files in the current directory, excluding subdirectories. It saves each document beside its source and preserves existing files unless you pass `--overwrite`. Use trusted Markdown files because Pandoc can read local images and download remote images.
 
 ## PDF Converters
 

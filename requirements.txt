@@ -11,3 +11,4 @@ readability-lxml
 requests
 pypdf
 PyMuPDF>=1.24.9
+pypandoc_binary
